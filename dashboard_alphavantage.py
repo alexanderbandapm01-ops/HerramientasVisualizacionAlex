@@ -1,6 +1,6 @@
 # Tablero de Alpha Vantage (AAPL semanal) en Streamlit
-# Herramientas de Visualización · IDIA223 · Tercer Parcial
-# EP.03.01 — Evidencia de Producto · Jairo Pacindo Piña
+# Herramientas de Visualización · Unidad III
+# Evaluación: tablero publicado con tu propia API · Jairo Pacindo Piña
 # Estudiante: Marco Alexander Banda Pérez (125054766)
 # Base: BOWadapter/HerramientasVisualizacion (repositorio del docente).
 # API: la de la evaluación EC.02.02 ("Tu API"): Alpha Vantage,
@@ -9,21 +9,19 @@
 #     pip install -r requirements.txt
 #     streamlit run dashboard_alphavantage.py
 #
-# LA LLAVE NO VA EN ESTE ARCHIVO.
+# LA LLAVE NO VA EN ESTE ARCHIVO NI EN EL REPOSITORIO.
 # En tu equipo: crea la carpeta .streamlit y dentro un archivo secrets.toml
 # con una sola línea:
 #     alphavantage_key = "pega-aqui-tu-llave"
 # Al publicar en Streamlit Community Cloud: pega esa misma línea en la
 # sección de secretos de la app. El archivo secrets.toml nunca se sube
-# al repositorio. Sin llave, el tablero corre con aapl_semanal_ejemplo.csv,
-# que son datos reales de Alpha Vantage descargados el 24 nov 2026
-# (la respuesta completa está en respuesta.json) y lo dice con un aviso.
+# al repositorio. Sin llave, el tablero muestra un mensaje claro y se
+# detiene: no usa datos de ejemplo ni datos guardados.
 #
 # Límites del plan gratuito de Alpha Vantage: 25 peticiones por día,
-# máximo 5 por minuto. Por eso la respuesta se guarda en respuesta.json
-# y se reutiliza.
+# máximo 5 por minuto. La consulta va con @st.cache_data para no
+# gastar el límite cada vez que se mueve un control.
 
-import json
 import os
 from pathlib import Path
 
@@ -41,8 +39,6 @@ sns.set_theme(style="whitegrid")
 
 BASE_DIR = Path(__file__).parent
 API_URL = "https://www.alphavantage.co/query"
-MUESTRA_CSV = BASE_DIR / "aapl_semanal_ejemplo.csv"
-RESPUESTA_JSON = BASE_DIR / "respuesta.json"
 
 st.set_page_config(page_title="Tablero Alpha Vantage · AAPL", layout="wide")
 
@@ -93,13 +89,6 @@ def consultar(symbol="AAPL", llave=None):
     if "Weekly Time Series" not in datos_json:
         raise ValueError("La respuesta no trae 'Weekly Time Series'.")
 
-    # Guardar la respuesta y reutilizarla, como pide la práctica.
-    try:
-        with open(RESPUESTA_JSON, "w", encoding="utf-8") as f:
-            json.dump(datos_json, f)
-    except OSError:
-        pass
-
     series = datos_json["Weekly Time Series"]
     filas = []
     for fecha, v in series.items():
@@ -118,11 +107,6 @@ def consultar(symbol="AAPL", llave=None):
     return df
 
 
-def cargar_muestra():
-    df = pd.read_csv(MUESTRA_CSV, parse_dates=["fecha"])
-    return df
-
-
 def preparar(df):
     df = df.sort_values("fecha").reset_index(drop=True)
     df["rango_semanal"] = df["maximo"] - df["minimo"]
@@ -131,38 +115,39 @@ def preparar(df):
     return df
 
 
-# ─── Datos: en vivo con llave, o de ejemplo sin llave ──────────────────
-usando_muestra = False
-if LLAVE:
-    if len(LLAVE) != 16:
-        st.error(
-            f"La llave tiene {len(LLAVE)} caracteres y debería tener 16. "
-            "Revisa que esté completa y sin comillas."
-        )
-        st.stop()
-    try:
-        datos = preparar(consultar(llave=LLAVE))
-        origen = "Alpha Vantage en vivo (TIME_SERIES_WEEKLY, AAPL)"
-    except Exception as e:
-        st.warning(f"No se pudo consultar Alpha Vantage ({e}). Se muestran datos descargados.")
-        datos = preparar(cargar_muestra())
-        usando_muestra = True
-        origen = "Alpha Vantage, datos descargados el 24 nov 2026 (aapl_semanal_ejemplo.csv)"
-else:
-    st.warning(
-        "Sin llave de Alpha Vantage: se muestran datos descargados el 24 nov 2026. "
-        "Consigue tu llave gratis en https://www.alphavantage.co/support/#api-key "
-        "y ponla en `.streamlit/secrets.toml` como `alphavantage_key`."
+# ─── Datos: siempre en vivo con la llave ───────────────────────────────
+if not LLAVE:
+    st.error(
+        "Falta la llave de Alpha Vantage. Consigue tu llave gratis en "
+        "https://www.alphavantage.co/support/#api-key y ponla en "
+        "`.streamlit/secrets.toml` como `alphavantage_key` (en tu equipo) o en "
+        "la sección Secrets de la app (en Streamlit Cloud). La llave nunca va "
+        "en el código ni en el repositorio."
     )
-    datos = preparar(cargar_muestra())
-    usando_muestra = True
-    origen = "Alpha Vantage, datos descargados el 24 nov 2026 (aapl_semanal_ejemplo.csv)"
+    st.stop()
+
+if len(LLAVE) != 16:
+    st.error(
+        f"La llave tiene {len(LLAVE)} caracteres y debería tener 16. "
+        "Revisa que esté completa y sin comillas."
+    )
+    st.stop()
+
+try:
+    datos = preparar(consultar(llave=LLAVE))
+except Exception as e:
+    st.error(f"No se pudo consultar Alpha Vantage ({e}). Revisa la llave y tu conexión.")
+    st.stop()
+
+origen = "Alpha Vantage en vivo (TIME_SERIES_WEEKLY, AAPL)"
 
 # ─── Filtros y ficha de la API ─────────────────────────────────────────
 st.title("Apple (AAPL): precios semanales · Alpha Vantage")
-st.caption(f"Fuente: {origen} · EP.03.01 · IDIA223 Herramientas de Visualización")
-if usando_muestra:
-    st.info("Estás viendo datos de Alpha Vantage descargados, no la consulta en vivo.")
+st.caption(
+    "Evaluación · Tablero publicado con tu propia API · "
+    "Herramientas de Visualización · Unidad III"
+)
+st.caption(f"Fuente: {origen}")
 
 st.sidebar.header("Filtros")
 anios = sorted(datos["anio"].unique().tolist())
@@ -170,7 +155,35 @@ sel_anios = st.sidebar.multiselect("Años", anios, default=anios)
 if not sel_anios:
     st.warning("Elige al menos un año en el menú de la izquierda.")
     st.stop()
-df = datos[datos["anio"].isin(sel_anios)].copy()
+
+fecha_min = datos["fecha"].min().date()
+fecha_max = datos["fecha"].max().date()
+rango = st.sidebar.date_input(
+    "Rango de fechas", value=(fecha_min, fecha_max),
+    min_value=fecha_min, max_value=fecha_max,
+)
+if isinstance(rango, (list, tuple)) and len(rango) == 2:
+    inicio, fin = pd.to_datetime(rango[0]), pd.to_datetime(rango[1])
+else:
+    inicio, fin = pd.to_datetime(fecha_min), pd.to_datetime(fecha_max)
+
+df = datos[
+    datos["anio"].isin(sel_anios)
+    & (datos["fecha"] >= inicio)
+    & (datos["fecha"] <= fin)
+].copy()
+
+if len(df) < 2:
+    st.warning(
+        "No hay datos en el rango elegido. Elige al menos dos semanas "
+        "con los filtros de la izquierda."
+    )
+    st.stop()
+
+st.caption(
+    f"Mostrando {len(df)} de {len(datos)} semanas "
+    f"({df['fecha'].min().date()} a {df['fecha'].max().date()})."
+)
 
 st.sidebar.header("La API")
 st.sidebar.markdown(
@@ -254,22 +267,25 @@ st.caption(
 
 # ─── Gráfica 4 · Comparación ───────────────────────────────────────────
 comp = df[df["anio"].between(2022, 2025)].groupby("anio")["volumen"].mean()
-anio_max = comp.idxmax()
-anio_min = comp.idxmin()
-st.subheader(
-    f"El volumen semanal promedio fue mayor en {anio_max} y menor en {anio_min}"
-)
-fig4, ax4 = plt.subplots(figsize=(10, 4))
-ax4.bar(comp.index.astype(str), comp.values, color=CUALI)
-ax4.set_xlabel("Año")
-ax4.set_ylabel("Volumen semanal promedio (acciones)")
-ax4.grid(True, color=GRIS, alpha=0.5, axis="y")
-st.pyplot(fig4)
-st.caption(
-    "Pregunta: ¿en qué año entre 2022 y 2025 se registró el mayor y menor "
-    f"volumen semanal promedio? Lectura: el mayor fue {anio_max} "
-    f"({comp.max():,.0f} acciones) y el menor {anio_min} ({comp.min():,.0f})."
-)
+if len(comp) == 0:
+    st.info("No hay datos entre 2022 y 2025 en el rango elegido.")
+else:
+    anio_max = comp.idxmax()
+    anio_min = comp.idxmin()
+    st.subheader(
+        f"El volumen semanal promedio fue mayor en {anio_max} y menor en {anio_min}"
+    )
+    fig4, ax4 = plt.subplots(figsize=(10, 4))
+    ax4.bar(comp.index.astype(str), comp.values, color=CUALI)
+    ax4.set_xlabel("Año")
+    ax4.set_ylabel("Volumen semanal promedio (acciones)")
+    ax4.grid(True, color=GRIS, alpha=0.5, axis="y")
+    st.pyplot(fig4)
+    st.caption(
+        "Pregunta: ¿en qué año entre 2022 y 2025 se registró el mayor y menor "
+        f"volumen semanal promedio? Lectura: el mayor fue {anio_max} "
+        f"({comp.max():,.0f} acciones) y el menor {anio_min} ({comp.min():,.0f})."
+    )
 
 # ─── Tabla de datos ────────────────────────────────────────────────────
 with st.expander("Ver la tabla de datos"):
@@ -282,6 +298,6 @@ with st.expander("Ver la tabla de datos"):
     )
 
 st.caption(
-    "Tablero EP.03.01 · API: Alpha Vantage, TIME_SERIES_WEEKLY, AAPL · "
+    "Tablero Evaluación · API: Alpha Vantage, TIME_SERIES_WEEKLY, AAPL · "
     "Repositorio: https://github.com/alexanderbandapm01-ops/HerramientasVisualizacionAlex"
 )
